@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f5a43">
 <title>دليل المعتمر: من الفندق للحرم | همسة للسياحة</title>
-<link rel="stylesheet" href="leaflet.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="meet.css">
 </head>
@@ -22,6 +22,7 @@
   <button id="zout" type="button" aria-label="تصغير الخريطة">−</button>
   <button id="home" type="button" aria-label="الرجوع للخريطة الكبيرة"><span aria-hidden="true">⌂</span><small>الكل</small></button>
   <button id="street" type="button" aria-label="شوف الشارع من جوه (ستريت فيو) عند مركز الخريطة"><span aria-hidden="true">👁</span><small>الشارع</small></button>
+  <button id="d3" type="button" aria-label="عرض المباني ثلاثي الأبعاد" aria-pressed="false"><span aria-hidden="true">🏙</span><small>3D</small></button>
 </div>
 
 <div id="dock">
@@ -29,13 +30,13 @@
   <section id="sheet" aria-label="تفاصيل الفندق">
     <div id="chips" aria-label="قائمة الفنادق"></div>
     <div id="info" aria-live="polite"><p class="hint">جاري تحميل الفنادق…</p></div>
-    <div id="attr"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></div>
+    <div id="attr"><a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> · <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></div>
   </section>
 </div>
 
 <noscript><p style="position:fixed;inset:60px 12px auto;background:#fff;padding:16px;border-radius:12px;z-index:2000">الموقع محتاج JavaScript عشان يشتغل. فعّله من إعدادات المتصفح وجرّب تاني.</p></noscript>
 
-<script src="leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="config.js"></script>
 <script src="app.js"></script>
 </body>

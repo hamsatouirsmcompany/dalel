@@ -9,3 +9,8 @@
 .meets{margin:10px 0;padding:10px 12px;border-radius:12px;background:rgba(179,107,0,.1);border:1px solid rgba(179,107,0,.35)}
 .meets>b{display:block;margin-bottom:6px}
 .meets .row{margin:6px 0}
+
+/* زرار 3D + تحسينات الخريطة */
+.ctl button[aria-pressed="true"]{background:#0f5a43;color:#fff}
+.maplibregl-canvas{outline:none}
+.maplibregl-marker{will-change:transform}

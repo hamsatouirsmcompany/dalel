@@ -16,26 +16,87 @@ function fail(msg) {
   $('#info').innerHTML = `<div class="warn"><b>${esc(msg)}</b></div><div class="row"><button class="p" id="retry" type="button">↻ جرّب تاني</button></div>`;
   $('#retry').onclick = () => location.reload();
 }
-if (!window.L) { fail('مكتبة الخريطة ما اتحملتش. اتأكد من النت وجرّب تاني.'); return; }
+if (!window.maplibregl) { fail('مكتبة الخريطة ما اتحملتش. اتأكد من النت وجرّب تاني.'); return; }
 
-/* ================= الخريطة ================= */
-const map = L.map('map', { zoomControl: false, attributionControl: false, minZoom: 11, maxZoom: 21 }).setView([21.4225, 39.8262], 15);
-L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-  maxZoom: 21, maxNativeZoom: 19, attribution: '© OpenStreetMap',   // بعد 19 الخريطة بتكبّر نفس المربعات (الشارع أقرب بس مش أوضح)
-  updateWhenZooming: false   // مايحمّلش مربعات وسيطة وقت الزوم (أخف على الموبايل)
-}).addTo(map);
+/* ================= الخريطة (فكتور + مباني 3D) ================= */
+const STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';   // مجاني من غير مفتاح، وفيه مباني بارتفاعاتها
+const PITCH3D = 62, TILT_ON = 17.5, TILT_OFF = 16.5;                  // من زوم 17.5 الخريطة بتميل وتبان المباني 3D
+let map;
+try {
+  map = new maplibregl.Map({ container: 'map', style: STYLE_URL, center: [39.8262, 21.4225], zoom: 14, minZoom: 10, maxZoom: 21, maxPitch: 70, attributionControl: false, fadeDuration: 150 });
+} catch (e) { console.error(e); fail('الخريطة محتاجة WebGL ومش شغالة على الجهاز ده. جرّب متصفح تاني.'); return; }
+
+const ptl = a => [a[1], a[0]];   // [lat,lng] → [lng,lat]
+const toBounds = pts => { const b = new maplibregl.LngLatBounds(); pts.forEach(p => b.extend(ptl(p))); return b; };
+function hav(a, b) {
+  const r = Math.PI / 180, dl = (b[0] - a[0]) * r, dg = (b[1] - a[1]) * r;
+  const x = Math.sin(dl / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dg / 2) ** 2;
+  return 12742000 * Math.asin(Math.sqrt(x));
+}
+const EMPTY = { type: 'FeatureCollection', features: [] };
+function setLine(k, pts) {
+  const s = map.getSource('r-' + k); if (!s) return;
+  s.setData(pts.length > 1 ? { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: pts.map(ptl) } } : EMPTY);
+}
 
 let HOTELS = [], HARAM = null, markers = {}, cur = null, token = 0, anim = null;
-const R = { ghost: null, done: null, head: null, walker: null, gate: null, meetH: null, meetG: null };   // طبقات المسار
+const R = { walker: null, gate: null, meetH: null, meetG: null };   // علامات المسار
 
-/* أزرار التكبير / التصغير / الرجوع */
-const zin = $('#zin'), zout = $('#zout');
-function syncZoom() { zin.disabled = map.getZoom() >= map.getMaxZoom(); zout.disabled = map.getZoom() <= map.getMinZoom(); }
+/* مباني 3D: بنستبدل طبقة مباني الستايل بطبقة بتتلوّن حسب الارتفاع */
+function setup3D() {
+  try {
+    const layers = map.getStyle().layers || [], firstSym = (layers.find(l => l.type === 'symbol') || {}).id;
+    if (map.getSource('openmaptiles')) {
+      layers.filter(l => l.type === 'fill-extrusion').forEach(l => map.removeLayer(l.id));
+      const H = ['coalesce', ['get', 'render_height'], 10];
+      map.addLayer({ id: 'b3d', type: 'fill-extrusion', source: 'openmaptiles', 'source-layer': 'building', minzoom: 15,
+        filter: ['!=', ['get', 'hide_3d'], true],
+        paint: { 'fill-extrusion-color': ['interpolate', ['linear'], H, 0, '#efe8da', 40, '#e4d9c3', 120, '#d3c2a0', 300, '#b89f72'],
+                 'fill-extrusion-height': H, 'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0], 'fill-extrusion-opacity': 0.93 } }, firstSym);
+    }
+    map.setLight({ anchor: 'viewport', color: '#ffffff', intensity: 0.4, position: [1.4, 210, 40] });
+  } catch (e) { console.warn('تعذّر تفعيل المباني 3D', e); }
+}
+
+/* طبقات المسار (بتكبر مع الزوم) */
+function setupRouteLayers() {
+  const w = ['interpolate', ['linear'], ['zoom'], 10, 3, 15, 6, 18, 10, 21, 16];
+  ['ghost', 'done', 'head'].forEach(k => {
+    map.addSource('r-' + k, { type: 'geojson', data: EMPTY });
+    map.addLayer({ id: 'r-' + k, type: 'line', source: 'r-' + k, layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': '#0f5a43', 'line-width': w, 'line-opacity': k === 'ghost' ? 0.3 : 0.95 } });
+  });
+}
+
+const ready = new Promise((res, rej) => {
+  map.once('load', () => { setup3D(); setupRouteLayers(); res(); });
+  setTimeout(() => rej(new Error('الخريطة اتأخرت في التحميل')), 20000);
+});
+map.on('error', e => console.warn('map:', e && e.error));
+
+/* أزرار التكبير / التصغير / الرجوع / الشارع / 3D */
+const zin = $('#zin'), zout = $('#zout'), d3 = $('#d3');
+let flatLock = false;   // لو المستخدم سطّح الخريطة بإيده، ماتميلش تاني لحد ما يبعد
+const tilted = () => map.getPitch() > 5;
+function setTilt(on) { map.easeTo({ pitch: on ? PITCH3D : 0, bearing: on ? map.getBearing() : 0, duration: STATIC ? 0 : 700 }); }
+function syncZoom() { zin.disabled = map.getZoom() >= map.getMaxZoom() - 0.01; zout.disabled = map.getZoom() <= map.getMinZoom() + 0.01; }
+function syncTilt() { d3.setAttribute('aria-pressed', tilted()); }
 zin.onclick = () => map.zoomIn();
 zout.onclick = () => map.zoomOut();
 $('#home').onclick = () => overview();
 $('#street').onclick = () => { const c = map.getCenter(); window.open(svUrl(c.lat.toFixed(6), c.lng.toFixed(6)), '_blank', 'noopener'); };
-map.on('zoomend', syncZoom); syncZoom();
+d3.onclick = () => {
+  const on = !tilted(); flatLock = !on;
+  if (on && map.getZoom() < TILT_ON) map.easeTo({ pitch: PITCH3D, zoom: TILT_ON, duration: STATIC ? 0 : 800 }); else setTilt(on);
+};
+map.on('zoomend', () => {
+  syncZoom(); const z = map.getZoom();
+  if (z < TILT_OFF) flatLock = false;
+  if (z >= TILT_ON && !tilted() && !flatLock) setTilt(true);   // أقصى قرب = 3D تلقائي
+  else if (z < TILT_OFF && tilted()) setTilt(false);
+});
+map.on('pitchend', syncTilt); map.on('moveend', syncTilt);
+syncZoom();
 
 /* ================= قراءة البيانات (شيت CSV أو data.json) ================= */
 function parseCSV(t) {
@@ -130,23 +191,36 @@ async function load() {
 }
 
 /* ================= رموز الخريطة ================= */
-const pin = (txt, cls) => L.divIcon({ className: '', html: `<div class="pin ${cls || ''}">${txt}</div>`, iconSize: [34, 34], iconAnchor: [17, 17] });
-const label = (txt, cls) => L.divIcon({ className: '', html: `<div class="lbl ${cls}">${esc(txt)}</div>`, iconSize: null });
-const meetIcon = (txt, dot) => L.divIcon({ className: '', iconSize: [0, 0], html: `<div class="meet${dot ? ' dot' : ''}"><span class="meet-tag">📍 ${esc(txt)}</span>${dot ? '<i class="meet-dot"></i>' : ''}</div>` });
+function mkMarker(html, lngLat, o) {
+  o = o || {};
+  const el = document.createElement('div'); el.innerHTML = html;
+  if (o.size != null) { el.style.width = o.size + 'px'; el.style.height = o.size + 'px'; }
+  if (o.z) el.style.zIndex = o.z;
+  return new maplibregl.Marker({ element: el, anchor: o.anchor || 'center' }).setLngLat(lngLat).addTo(map);
+}
+const pinHTML = (txt, cls) => `<div class="pin ${cls || ''}">${txt}</div>`;
+const labelHTML = (txt, cls) => `<div class="lbl ${cls}">${esc(txt)}</div>`;
+const walkerHTML = '<div class="walker"></div>';
+const meetHTML = (txt, dot) => `<div class="meet${dot ? ' dot' : ''}"><span class="meet-tag">📍 ${esc(txt)}</span>${dot ? '<i class="meet-dot"></i>' : ''}</div>`;
 const svUrl = (lat, lng) => 'https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=' + lat + ',' + lng;   // شوف الشارع من جوه (جوجل ستريت فيو)
-function zoomTo(p, z) { map.flyToBounds(L.latLngBounds([[p.lat, p.lng], [p.lat, p.lng]]), { ...pad(), duration: 1, maxZoom: z || 20, animate: !STATIC }); }
-const walkerIcon = L.divIcon({ className: '', html: '<div class="walker"></div>', iconSize: [22, 22], iconAnchor: [11, 11] });
 
 /* مساحة الخريطة اللي مش مغطيّاها البطاقة السفلية */
 function pad() {
-  const d = $('#dock');
-  return innerWidth >= 800
-    ? { paddingTopLeft: [d.offsetWidth + 120, 70], paddingBottomRight: [90, 50] }   // البطاقة على الشمال + لافتة الباب ليها مساحة
-    : { paddingTopLeft: [84, 64], paddingBottomRight: [50, d.offsetHeight + 20] };   // 84 = عرض أزرار الزوم + هامش
+  const d = $('#dock'), W = innerWidth, H = innerHeight;
+  const p = W >= 800 ? { top: 70, left: d.offsetWidth + 120, right: 90, bottom: 50 }   // البطاقة على الشمال + لافتة الباب ليها مساحة
+                     : { top: 64, left: 84, right: 50, bottom: d.offsetHeight + 20 };   // 84 = عرض أزرار الزوم + هامش
+  const mw = $('#map').clientWidth || W, mh = $('#map').clientHeight || H;
+  if (p.left + p.right > mw * 0.7) { const k = mw * 0.7 / (p.left + p.right); p.left *= k; p.right *= k; }
+  if (p.top + p.bottom > mh * 0.7) { const k = mh * 0.7 / (p.top + p.bottom); p.top *= k; p.bottom *= k; }
+  return { padding: p };
+}
+function zoomTo(p, z) {
+  const q = pad().padding;
+  map.flyTo({ center: [p.lng, p.lat], zoom: z || 19.5, offset: [(q.left - q.right) / 2, (q.top - q.bottom) / 2], duration: STATIC ? 0 : 1200 });
 }
 function fit(animate) {
   const pts = HOTELS.filter(h => !(h.dist_m > FAR_M)).map(h => [h.lat, h.lng]).concat([[HARAM.lat, HARAM.lng]]);
-  map.flyToBounds(L.latLngBounds(pts), { ...pad(), duration: 0.9, maxZoom: 17, animate: !!animate && !STATIC });
+  map.fitBounds(toBounds(pts), { ...pad(), duration: animate && !STATIC ? 900 : 0, maxZoom: 16, pitch: 0, bearing: 0 });
 }
 
 /* ================= بطاقة الفندق ================= */
@@ -191,7 +265,7 @@ function setUrl(id) {
 
 function markSelected(id) {
   document.querySelectorAll('.chip').forEach(c => { const on = c.dataset.id === id; c.classList.toggle('on', on); c.setAttribute('aria-pressed', on); });
-  for (const k in markers) { const m = markers[k], on = k === id, e = m.getElement(); if (e && e.firstChild) e.firstChild.classList.toggle('sel', on); m.setZIndexOffset(on ? 1000 : 0); }
+  for (const k in markers) { const m = markers[k], on = k === id, e = m.getElement(); if (e && e.firstChild) e.firstChild.classList.toggle('sel', on); e.style.zIndex = on ? 1000 : 0; }
 }
 
 function showBanner(h) {
@@ -214,7 +288,7 @@ function select(id) {
   $('#pp').onclick = togglePlay; $('#rp').onclick = () => play(true); $('#back').onclick = () => overview();
 
   drawRoute(h);
-  const bounds = L.latLngBounds(h.dist_m > FAR_M ? [[h.lat, h.lng], [h.gate_lat, h.gate_lng]] : h.route.concat([[h.gate_lat, h.gate_lng], [h.meetH.lat, h.meetH.lng], [h.meet.lat, h.meet.lng]]));
+  const bounds = toBounds(h.dist_m > FAR_M ? [[h.lat, h.lng], [h.gate_lat, h.gate_lng]] : h.route.concat([[h.gate_lat, h.gate_lng], [h.meetH.lat, h.meetH.lng], [h.meet.lat, h.meet.lng]]));
   settle(my, () => {                       // الحركة تبدأ لما الخريطة تخلّص طيران، مش بعد وقت ثابت
     if (STATIC) { renderAt(1); anim.done = true; anim.el = anim.dur; syncBtn(); }
     else setTimeout(() => { if (my === token) play(true); }, 250);
@@ -226,7 +300,7 @@ function select(id) {
     if (my !== token) return;
     $('#sheet').scrollTop = 0;     // مهم: العنوان والتحذير لازم يبانوا دايماً من فوق، حتى لو البطاقة كانت مسحوبة لتحت
     const chip = document.querySelector('.chip.on'); if (chip) chip.scrollIntoView({ inline: 'center', block: 'nearest' });
-    map.flyToBounds(bounds, { ...pad(), duration: 1.2, maxZoom: 18, animate: !STATIC });
+    map.fitBounds(bounds, { ...pad(), duration: STATIC ? 0 : 1200, maxZoom: 17, pitch: 0, bearing: 0 });
   });
 }
 
@@ -244,20 +318,24 @@ function overview() {
 }
 
 /* ================= رسم المسار والحركة ================= */
-function clearRoute() { for (const k in R) { if (R[k]) { map.removeLayer(R[k]); R[k] = null; } } }
+function clearRoute() {
+  ['ghost', 'done', 'head'].forEach(k => setLine(k, []));
+  for (const k in R) { if (R[k]) { R[k].remove(); R[k] = null; } }
+}
 
 function drawRoute(h) {
   const color = h.verified ? '#0f5a43' : '#b3261e', solid = h.route_mode === 'path';
-  const base = { color, lineCap: 'round', lineJoin: 'round', interactive: false, dashArray: solid ? null : '4 12' };
-  const pts = h.route.map(p => L.latLng(p[0], p[1]));
-  R.ghost = L.polyline(pts, { ...base, weight: solid ? 6 : 5, opacity: 0.28 }).addTo(map);     // المسار كله باهت من الأول
-  R.done = L.polyline([], { ...base, weight: solid ? 7 : 6, opacity: 0.95 }).addTo(map);       // الجزء اللي اتمشّى (بيتحدّث بس لما نعدّي نقطة)
-  R.head = L.polyline([], { ...base, weight: solid ? 7 : 6, opacity: 0.95 }).addTo(map);       // آخر مقطع (نقطتين بس كل إطار)
-  R.gate = L.marker([h.gate_lat, h.gate_lng], { icon: label(h.gate || 'الباب', 'gate'), interactive: false, keyboard: false, zIndexOffset: 600 }).addTo(map);
-  R.meetG = L.marker([h.meetH.lat, h.meetH.lng], { icon: meetIcon(h.meetH.name, true), interactive: false, keyboard: false, zIndexOffset: 700 }).addTo(map);
-  R.meetH = L.marker([h.meet.lat, h.meet.lng], { icon: meetIcon(h.meet.name, h.meet.custom), interactive: false, keyboard: false, zIndexOffset: 700 }).addTo(map);
-  R.walker = L.marker(pts[0], { icon: walkerIcon, interactive: false, keyboard: false, zIndexOffset: 900 }).addTo(map);
-  const seg = [0]; for (let i = 1; i < pts.length; i++) seg.push(seg[i - 1] + pts[i - 1].distanceTo(pts[i]));
+  ['ghost', 'done', 'head'].forEach(k => {
+    map.setPaintProperty('r-' + k, 'line-color', color);
+    map.setPaintProperty('r-' + k, 'line-dasharray', solid ? null : [0.2, 2.4]);
+  });
+  const pts = h.route;   // [lat,lng]
+  setLine('ghost', pts); setLine('done', []); setLine('head', []);     // المسار كله باهت من الأول
+  R.gate = mkMarker(labelHTML(h.gate || 'الباب', 'gate'), [h.gate_lng, h.gate_lat], { anchor: 'top-left', z: 600 });
+  R.meetG = mkMarker(meetHTML(h.meetH.name, true), [h.meetH.lng, h.meetH.lat], { size: 0, z: 700 });
+  R.meetH = mkMarker(meetHTML(h.meet.name, h.meet.custom), [h.meet.lng, h.meet.lat], { size: 0, z: 700 });
+  R.walker = mkMarker(walkerHTML, ptl(pts[0]), { size: 22, z: 900 });
+  const seg = [0]; for (let i = 1; i < pts.length; i++) seg.push(seg[i - 1] + hav(pts[i - 1], pts[i]));
   const tot = seg[seg.length - 1] || 1;
   anim = { pts, seg, tot, dur: Math.min(9000, Math.max(3500, tot * 6)), el: 0, last: 0, raf: 0, playing: false, done: false, i: 0 };
 }
@@ -265,10 +343,10 @@ function drawRoute(h) {
 function renderAt(k) {
   const a = anim, d = k * a.tot, n = a.pts.length;
   let i = 1; while (i < n - 1 && a.seg[i] < d) i++;
-  if (a.i !== i) { R.done.setLatLngs(i > 1 ? a.pts.slice(0, i) : []); a.i = i; }
+  if (a.i !== i) { setLine('done', i > 1 ? a.pts.slice(0, i) : []); a.i = i; }
   const A = a.pts[i - 1], B = a.pts[i], f = Math.min(1, Math.max(0, (d - a.seg[i - 1]) / ((a.seg[i] - a.seg[i - 1]) || 1)));
-  const p = L.latLng(A.lat + (B.lat - A.lat) * f, A.lng + (B.lng - A.lng) * f);
-  R.head.setLatLngs([A, p]); R.walker.setLatLng(p);
+  const p = [A[0] + (B[0] - A[0]) * f, A[1] + (B[1] - A[1]) * f];
+  setLine('head', [A, p]); R.walker.setLngLat(ptl(p));
 }
 
 function tick(now) {
@@ -297,13 +375,15 @@ function syncBtn() {
 }
 
 /* ================= تشغيل ================= */
-load().then(({ list, src }) => {
+Promise.all([load(), ready]).then(([{ list, src }]) => {
   HOTELS = list;
-  L.marker([HARAM.lat, HARAM.lng], { icon: label('الحرم', 'haram'), title: 'الحرم', interactive: false, keyboard: false, zIndexOffset: 500 }).addTo(map);
+  mkMarker(labelHTML('الحرم', 'haram'), [HARAM.lng, HARAM.lat], { anchor: 'top-left', z: 500 });
   list.forEach((h, i) => {
-    const m = L.marker([h.lat, h.lng], { icon: pin(i + 1, h.verified ? '' : 'bad'), title: h.name + (h.verified ? '' : ' (مكان غير مؤكد)'), riseOnHover: true }).addTo(map);
-    m.on('click', () => select(h.id)); markers[h.id] = m;
-    const el = m.getElement(); if (el) el.setAttribute('aria-label', 'فندق ' + h.name + (h.verified ? '' : '، مكانه غير مؤكد'));
+    const m = mkMarker(pinHTML(i + 1, h.verified ? '' : 'bad'), [h.lng, h.lat], { size: 34 }); markers[h.id] = m;
+    const el = m.getElement(); el.style.cursor = 'pointer'; el.title = h.name + (h.verified ? '' : ' (مكان غير مؤكد)');
+    el.setAttribute('role', 'button'); el.tabIndex = 0; el.setAttribute('aria-label', 'فندق ' + h.name + (h.verified ? '' : '، مكانه غير مؤكد'));
+    el.addEventListener('click', e => { e.stopPropagation(); select(h.id); });
+    el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(h.id); } });
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'chip' + (h.verified ? '' : ' bad'); b.dataset.id = h.id;
     b.textContent = (i + 1) + '. ' + h.name + (h.verified ? '' : ' ⚠'); b.onclick = () => select(h.id);
@@ -313,5 +393,5 @@ load().then(({ list, src }) => {
   fit(false);
   const q = Q.get('h'); if (q) select(q);
   if (DEBUG) { console.info('مصدر البيانات:', src); window.__hamsa = { map, select, overview, get anim() { return anim; }, get src() { return src; } }; }
-}).catch(e => { console.error(e); fail('حصلت مشكلة في تحميل بيانات الفنادق. اتأكد من النت وجرّب تاني.'); });
+}).catch(e => { console.error(e); fail('حصلت مشكلة في تحميل الخريطة أو بيانات الفنادق. اتأكد من النت وجرّب تاني.'); });
 })();
