@@ -26,3 +26,9 @@
 #basemenu .bm-opt:focus-visible{outline:2px solid #0f5a43;outline-offset:3px;border-radius:10px}
 #basemenu .bm-lbl{display:flex;align-items:center;gap:8px;min-height:44px;margin-top:8px;padding-top:6px;border-top:1px solid #e3e3e3;font:600 14px/1.2 inherit;cursor:pointer}
 #basemenu .bm-lbl input{width:20px;height:20px;accent-color:#0f5a43}
+
+/* طي البطاقة السفلية */
+#fold{display:flex;align-items:center;justify-content:center;gap:6px;margin:0 auto 6px;min-height:36px;padding:6px 16px;border:0;border-radius:999px;background:#fff;color:#0f5a43;font:700 13px/1.2 inherit;box-shadow:0 2px 8px rgba(0,0,0,.3);cursor:pointer}
+#fold:focus-visible{outline:2px solid #0f5a43;outline-offset:2px}
+#fold i{font-style:normal}
+#dock.folded #info,#dock.folded #attr{display:none}

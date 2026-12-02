@@ -324,6 +324,10 @@ function showBanner(h) {
   if (h && !h.verified) { b.textContent = '⚠ مكان هذا الفندق غير مؤكد'; b.hidden = false; } else b.hidden = true;
 }
 
+function hotelBounds(h) {
+  return toBounds(h.dist_m > FAR_M ? [[h.lat, h.lng], [h.gate_lat, h.gate_lng]] : h.route.concat([[h.gate_lat, h.gate_lng], [h.meetH.lat, h.meetH.lng], [h.meet.lat, h.meet.lng]]));
+}
+
 /* ================= اختيار فندق ================= */
 function select(id) {
   const h = HOTELS.find(x => x.id === id); if (!h) return;
@@ -339,7 +343,7 @@ function select(id) {
   $('#pp').onclick = togglePlay; $('#rp').onclick = () => play(true); $('#back').onclick = () => overview();
 
   drawRoute(h);
-  const bounds = toBounds(h.dist_m > FAR_M ? [[h.lat, h.lng], [h.gate_lat, h.gate_lng]] : h.route.concat([[h.gate_lat, h.gate_lng], [h.meetH.lat, h.meetH.lng], [h.meet.lat, h.meet.lng]]));
+  const bounds = hotelBounds(h);
   settle(my, () => {                       // الحركة تبدأ لما الخريطة تخلّص طيران، مش بعد وقت ثابت
     if (STATIC) { renderAt(1); anim.done = true; anim.el = anim.dur; syncBtn(); }
     else setTimeout(() => { if (my === token) play(true); }, 250);
@@ -367,6 +371,21 @@ function overview() {
   $('#info').innerHTML = HINT;
   requestAnimationFrame(() => { if (token !== my) return; $('#sheet').scrollTop = 0; fit(true); });
 }
+
+/* ================= طي البطاقة السفلية ================= */
+const foldBtn = $('#fold');
+function setFolded(on) {
+  const d = $('#dock'); d.classList.toggle('folded', on);
+  foldBtn.setAttribute('aria-expanded', !on);
+  foldBtn.querySelector('span').textContent = on ? 'اعرض التفاصيل' : 'اطوي البطاقة';
+  foldBtn.querySelector('i').textContent = on ? '▴' : '▾';
+  if (!HARAM) return;
+  requestAnimationFrame(() => {   // الخريطة تتظبط على المساحة الفاضية الجديدة
+    const o = { ...pad(), duration: STATIC ? 0 : 500, maxZoom: cur ? 17 : 16, pitch: 0, bearing: 0 };
+    if (cur) map.fitBounds(hotelBounds(cur), o); else fit(true);
+  });
+}
+if (foldBtn) foldBtn.onclick = () => setFolded(!$('#dock').classList.contains('folded'));
 
 /* ================= رسم المسار والحركة ================= */
 function clearRoute() {
