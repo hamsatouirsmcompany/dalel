@@ -19,14 +19,14 @@ function fail(msg) {
 if (!window.L) { fail('مكتبة الخريطة ما اتحملتش. اتأكد من النت وجرّب تاني.'); return; }
 
 /* ================= الخريطة ================= */
-const map = L.map('map', { zoomControl: false, attributionControl: false, minZoom: 11, maxZoom: 19 }).setView([21.4225, 39.8262], 15);
+const map = L.map('map', { zoomControl: false, attributionControl: false, minZoom: 11, maxZoom: 21 }).setView([21.4225, 39.8262], 15);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-  maxZoom: 19, attribution: '© OpenStreetMap',
+  maxZoom: 21, maxNativeZoom: 19, attribution: '© OpenStreetMap',   // بعد 19 الخريطة بتكبّر نفس المربعات (الشارع أقرب بس مش أوضح)
   updateWhenZooming: false   // مايحمّلش مربعات وسيطة وقت الزوم (أخف على الموبايل)
 }).addTo(map);
 
 let HOTELS = [], HARAM = null, markers = {}, cur = null, token = 0, anim = null;
-const R = { ghost: null, done: null, head: null, walker: null, gate: null };   // طبقات المسار
+const R = { ghost: null, done: null, head: null, walker: null, gate: null, meetH: null, meetG: null };   // طبقات المسار
 
 /* أزرار التكبير / التصغير / الرجوع */
 const zin = $('#zin'), zout = $('#zout');
@@ -34,6 +34,7 @@ function syncZoom() { zin.disabled = map.getZoom() >= map.getMaxZoom(); zout.dis
 zin.onclick = () => map.zoomIn();
 zout.onclick = () => map.zoomOut();
 $('#home').onclick = () => overview();
+$('#street').onclick = () => { const c = map.getCenter(); window.open(svUrl(c.lat.toFixed(6), c.lng.toFixed(6)), '_blank', 'noopener'); };
 map.on('zoomend', syncZoom); syncZoom();
 
 /* ================= قراءة البيانات (شيت CSV أو data.json) ================= */
@@ -68,6 +69,13 @@ function clean(o) {
   if (!String(o.id || '').trim() || !isFinite(lat) || !isFinite(lng)) return null;
   let gl = num(o.gate_lat), gg = num(o.gate_lng);
   if (!isFinite(gl) || !isFinite(gg)) { gl = HARAM.lat; gg = HARAM.lng; }
+  // نقطة تجمع الفندق: لو مكتوبة في الشيت تتستخدم، وإلا بتبقى مدخل الفندق
+  let ml = num(o.meet_lat), mg = num(o.meet_lng); const hotelCustom = isFinite(ml) && isFinite(mg);
+  if (!hotelCustom) { ml = lat; mg = lng; }
+  // نقطة تجمع الحرم: من الشيت، وإلا من data.json (haram.meet_*)، وإلا الباب نفسه
+  let hl = num(o.haram_meet_lat), hg = num(o.haram_meet_lng), haramCustom = isFinite(hl) && isFinite(hg);
+  if (!haramCustom && HARAM.meet) { hl = HARAM.meet.lat; hg = HARAM.meet.lng; haramCustom = true; }
+  if (!haramCustom) { hl = gl; hg = gg; }
   let route = parseRoute(o.route);
   const hasRoute = route.length > 1;
   if (!hasRoute) route = [[lat, lng], [gl, gg]];
@@ -79,7 +87,10 @@ function clean(o) {
     area: String(o.area || '').trim(), hamsa_dist: String(o.hamsa_dist || '').trim(), hamsa_walk: String(o.hamsa_walk || '').trim(),
     gate: String(o.gate || '').trim(), gate_lat: gl, gate_lng: gg,
     dist_m: num(o.dist_m), walk_min: num(o.walk_min), route_mode: mode, route, note: String(o.note || '').trim(),
-    photo: safeUrl(o.photo)   // عمود اختياري: صورة مدخل الفندق
+    photo: safeUrl(o.photo),   // عمود اختياري: صورة مدخل الفندق
+    meet: { lat: ml, lng: mg, custom: hotelCustom, name: String(o.meet_name || '').trim() || 'تجمع الفندق' },
+    meetH: { lat: hl, lng: hg, custom: haramCustom, name: String(o.haram_meet_name || (HARAM.meet && HARAM.meet.name) || '').trim() || 'تجمع الحرم' },
+    meet_note: String(o.meet_note || '').trim()
   };
 }
 
@@ -109,6 +120,7 @@ async function load() {
   if (fbRes.status !== 'fulfilled') throw fbRes.reason;
   const fb = fbRes.value; HARAM = { lat: num(fb.haram && fb.haram.lat), lng: num(fb.haram && fb.haram.lng) };
   if (!okPt([HARAM.lat, HARAM.lng])) throw new Error('إحداثيات الحرم ناقصة في data.json');
+  if (fb.haram && isFinite(num(fb.haram.meet_lat)) && isFinite(num(fb.haram.meet_lng))) HARAM.meet = { lat: num(fb.haram.meet_lat), lng: num(fb.haram.meet_lng), name: String(fb.haram.meet_name || '').trim() };
   let list = null, src = 'data.json';
   if (shRes.status === 'fulfilled' && shRes.value) { const l = uniq(shRes.value.map(clean).filter(Boolean)); if (l.length) { list = l; src = 'sheet'; } }
   else if (shRes.status === 'rejected') console.warn('الشيت ماتحملش، بنستخدم data.json:', shRes.reason);
@@ -120,6 +132,9 @@ async function load() {
 /* ================= رموز الخريطة ================= */
 const pin = (txt, cls) => L.divIcon({ className: '', html: `<div class="pin ${cls || ''}">${txt}</div>`, iconSize: [34, 34], iconAnchor: [17, 17] });
 const label = (txt, cls) => L.divIcon({ className: '', html: `<div class="lbl ${cls}">${esc(txt)}</div>`, iconSize: null });
+const meetIcon = (txt, dot) => L.divIcon({ className: '', iconSize: [0, 0], html: `<div class="meet${dot ? ' dot' : ''}"><span class="meet-tag">📍 ${esc(txt)}</span>${dot ? '<i class="meet-dot"></i>' : ''}</div>` });
+const svUrl = (lat, lng) => 'https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=' + lat + ',' + lng;   // شوف الشارع من جوه (جوجل ستريت فيو)
+function zoomTo(p, z) { map.flyToBounds(L.latLngBounds([[p.lat, p.lng], [p.lat, p.lng]]), { ...pad(), duration: 1, maxZoom: z || 20, animate: !STATIC }); }
 const walkerIcon = L.divIcon({ className: '', html: '<div class="walker"></div>', iconSize: [22, 22], iconAnchor: [11, 11] });
 
 /* مساحة الخريطة اللي مش مغطيّاها البطاقة السفلية */
@@ -160,6 +175,10 @@ function infoHTML(h) {
  ${w}
  <div class="row"><button class="p" id="pp" type="button"></button><button id="rp" type="button">↻ أعد الحركة</button></div>
  <div class="facts${h.verified ? '' : ' bad'}"><div><b>${fmtMin(h.walk_min)}</b>مشي تقريبي</div><div><b>${fmtDist(h.dist_m)}</b>المسافة للباب</div><div class="wide"><b>${esc(h.gate || '—')}</b>أقرب باب</div></div>
+ <div class="meets"><b>📍 نقاط التجمع</b>
+  <div class="row"><button id="zh" type="button">${esc(h.meet.name)}: قرّب</button><a target="_blank" rel="noopener" href="${svUrl(h.meet.lat, h.meet.lng)}">👁 الشارع من جوه</a></div>
+  <div class="row"><button id="zg" type="button">${esc(h.meetH.name)}: قرّب</button><a target="_blank" rel="noopener" href="${svUrl(h.meetH.lat, h.meetH.lng)}">👁 الشارع من جوه</a></div>
+  ${h.meet_note ? `<div class="small">${esc(h.meet_note)}</div>` : ''}</div>
  ${h.photo ? `<figure class="photo"><img class="ph" src="${esc(h.photo)}" alt="مدخل فندق ${esc(h.name)}" loading="lazy" decoding="async"><figcaption>${h.verified ? 'صورة المدخل من صفحة همسة.' : 'صورة تقريبية من صفحة همسة، وممكن ما تكونش للفندق نفسه.'}</figcaption></figure>` : ''}
  <div class="small">الوقت والمسافة تقدير من خرائط جوجل للمشي العادي. وقت الزحمة (الصلوات والمواسم) بيزيد.${said ? ' صفحة همسة بتقول: ' + esc(said) + '.' : ''}</div>
  <div class="note">${dirTxt}</div>
@@ -191,10 +210,11 @@ function select(id) {
     const src = ph.getAttribute('src'), base = src.split('/').pop();
     if (!ph.dataset.fb && !/^https:/i.test(src) && base !== src) { ph.dataset.fb = 1; ph.src = base; } else ph.closest('figure').remove();
   });
+  $('#zh').onclick = () => zoomTo(h.meet, 20); $('#zg').onclick = () => zoomTo(h.meetH, 20);
   $('#pp').onclick = togglePlay; $('#rp').onclick = () => play(true); $('#back').onclick = () => overview();
 
   drawRoute(h);
-  const bounds = L.latLngBounds(h.dist_m > FAR_M ? [[h.lat, h.lng], [h.gate_lat, h.gate_lng]] : h.route.concat([[h.gate_lat, h.gate_lng]]));
+  const bounds = L.latLngBounds(h.dist_m > FAR_M ? [[h.lat, h.lng], [h.gate_lat, h.gate_lng]] : h.route.concat([[h.gate_lat, h.gate_lng], [h.meetH.lat, h.meetH.lng], [h.meet.lat, h.meet.lng]]));
   settle(my, () => {                       // الحركة تبدأ لما الخريطة تخلّص طيران، مش بعد وقت ثابت
     if (STATIC) { renderAt(1); anim.done = true; anim.el = anim.dur; syncBtn(); }
     else setTimeout(() => { if (my === token) play(true); }, 250);
@@ -234,6 +254,8 @@ function drawRoute(h) {
   R.done = L.polyline([], { ...base, weight: solid ? 7 : 6, opacity: 0.95 }).addTo(map);       // الجزء اللي اتمشّى (بيتحدّث بس لما نعدّي نقطة)
   R.head = L.polyline([], { ...base, weight: solid ? 7 : 6, opacity: 0.95 }).addTo(map);       // آخر مقطع (نقطتين بس كل إطار)
   R.gate = L.marker([h.gate_lat, h.gate_lng], { icon: label(h.gate || 'الباب', 'gate'), interactive: false, keyboard: false, zIndexOffset: 600 }).addTo(map);
+  R.meetG = L.marker([h.meetH.lat, h.meetH.lng], { icon: meetIcon(h.meetH.name, true), interactive: false, keyboard: false, zIndexOffset: 700 }).addTo(map);
+  R.meetH = L.marker([h.meet.lat, h.meet.lng], { icon: meetIcon(h.meet.name, h.meet.custom), interactive: false, keyboard: false, zIndexOffset: 700 }).addTo(map);
   R.walker = L.marker(pts[0], { icon: walkerIcon, interactive: false, keyboard: false, zIndexOffset: 900 }).addTo(map);
   const seg = [0]; for (let i = 1; i < pts.length; i++) seg.push(seg[i - 1] + pts[i - 1].distanceTo(pts[i]));
   const tot = seg[seg.length - 1] || 1;

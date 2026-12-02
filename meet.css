@@ -1,0 +1,11 @@
+/* نقاط التجمع */
+.meet{position:relative;width:0;height:0}
+.meet-tag{position:absolute;bottom:26px;left:0;transform:translateX(-50%);white-space:nowrap;background:#b36b00;color:#fff;font:700 12px/1.2 inherit;padding:5px 9px;border-radius:999px;border:2px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+.meet.dot .meet-tag{bottom:16px}
+.meet-tag::after{content:"";position:absolute;top:100%;left:50%;margin-left:-5px;border:5px solid transparent;border-top-color:#b36b00}
+.meet-dot{position:absolute;left:-8px;top:-8px;width:16px;height:16px;border-radius:50%;background:#b36b00;border:3px solid #fff;box-shadow:0 0 0 0 rgba(179,107,0,.6);animation:meetPulse 1.8s infinite}
+@keyframes meetPulse{70%{box-shadow:0 0 0 12px rgba(179,107,0,0)}100%{box-shadow:0 0 0 0 rgba(179,107,0,0)}}
+@media (prefers-reduced-motion:reduce){.meet-dot{animation:none}}
+.meets{margin:10px 0;padding:10px 12px;border-radius:12px;background:rgba(179,107,0,.1);border:1px solid rgba(179,107,0,.35)}
+.meets>b{display:block;margin-bottom:6px}
+.meets .row{margin:6px 0}
