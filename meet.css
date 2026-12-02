@@ -32,3 +32,6 @@
 #fold:focus-visible{outline:2px solid #0f5a43;outline-offset:2px}
 #fold i{font-style:normal}
 #dock.folded #info,#dock.folded #attr{display:none}
+#dock.folded,#dock.folded #sheet{height:auto!important;min-height:0!important;max-height:none!important;overflow:visible!important}
+#dock.folded #sheet{padding-bottom:8px}
+#fold{position:relative;z-index:5;flex:none;pointer-events:auto}
