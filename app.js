@@ -78,8 +78,17 @@ function clean(o) {
     lat, lng, verified: /^(yes|y|1|true|نعم)$/i.test(west(o.verified)),   // أي حاجة غير "yes" = غير مؤكد (الأمان أولاً)
     area: String(o.area || '').trim(), hamsa_dist: String(o.hamsa_dist || '').trim(), hamsa_walk: String(o.hamsa_walk || '').trim(),
     gate: String(o.gate || '').trim(), gate_lat: gl, gate_lng: gg,
-    dist_m: num(o.dist_m), walk_min: num(o.walk_min), route_mode: mode, route, note: String(o.note || '').trim()
+    dist_m: num(o.dist_m), walk_min: num(o.walk_min), route_mode: mode, route, note: String(o.note || '').trim(),
+    photo: safeUrl(o.photo)   // عمود اختياري: صورة مدخل الفندق
   };
+}
+
+/* بيقبل مسار نسبي (photos/x.jpg) أو رابط https بس. أي حاجة تانية (javascript: مثلاً) بتتتجاهل. */
+function safeUrl(v) {
+  const s = String(v || '').trim();
+  if (/^https:\/\/[^\s"'<>]+$/i.test(s)) return s;
+  if (/^[\w][\w\-\/.%]*$/.test(s)) return s;
+  return '';
 }
 
 function uniq(list) { const seen = new Set(); return list.filter(h => { if (seen.has(h.id)) { console.warn('id مكرر، اتجاهل:', h.id); return false; } seen.add(h.id); return true; }); }
@@ -151,6 +160,7 @@ function infoHTML(h) {
  ${w}
  <div class="row"><button class="p" id="pp" type="button"></button><button id="rp" type="button">↻ أعد الحركة</button></div>
  <div class="facts${h.verified ? '' : ' bad'}"><div><b>${fmtMin(h.walk_min)}</b>مشي تقريبي</div><div><b>${fmtDist(h.dist_m)}</b>المسافة للباب</div><div class="wide"><b>${esc(h.gate || '—')}</b>أقرب باب</div></div>
+ ${h.photo ? `<figure class="photo"><img class="ph" src="${esc(h.photo)}" alt="مدخل فندق ${esc(h.name)}" loading="lazy" decoding="async"><figcaption>${h.verified ? 'صورة المدخل من صفحة همسة.' : 'صورة تقريبية من صفحة همسة، وممكن ما تكونش للفندق نفسه.'}</figcaption></figure>` : ''}
  <div class="small">الوقت والمسافة تقدير من خرائط جوجل للمشي العادي. وقت الزحمة (الصلوات والمواسم) بيزيد.${said ? ' صفحة همسة بتقول: ' + esc(said) + '.' : ''}</div>
  <div class="note">${dirTxt}</div>
  <div class="row"><a target="_blank" rel="noopener" href="${g}">${h.verified ? 'افتح في خرائط جوجل' : 'خرائط جوجل (مكان تقريبي)'}</a><button id="back" type="button">كل الفنادق</button></div>`;
@@ -176,6 +186,11 @@ function select(id) {
   const my = ++token; cur = h;
   stopAnim(); clearRoute(); markSelected(id); showBanner(h); setUrl(id);
   $('#info').innerHTML = infoHTML(h);
+  const ph = $('#info img.ph');
+  if (ph) ph.addEventListener('error', () => {   // لو الصورة ماتحملتش: جرّب نفس الاسم في الفولدر الرئيسي، وإلا اخفيها
+    const src = ph.getAttribute('src'), base = src.split('/').pop();
+    if (!ph.dataset.fb && !/^https:/i.test(src) && base !== src) { ph.dataset.fb = 1; ph.src = base; } else ph.closest('figure').remove();
+  });
   $('#pp').onclick = togglePlay; $('#rp').onclick = () => play(true); $('#back').onclick = () => overview();
 
   drawRoute(h);
