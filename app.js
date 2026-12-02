@@ -58,6 +58,28 @@ function setup3D() {
   } catch (e) { console.warn('تعذّر تفعيل المباني 3D', e); }
 }
 
+/* قمر صناعي (Esri World Imagery): طبقة صور بتتحط تحت الأسماء وفوق الخريطة العادية */
+const SAT_ATTR = '<a href="https://www.esri.com" target="_blank" rel="noopener">Esri, Maxar, Earthstar Geographics</a>';
+const MAP_ATTR = $('#attr') ? $('#attr').innerHTML : '';
+let satOn = false;
+function setupSatellite() {
+  try {
+    const layers = map.getStyle().layers || [], firstSym = (layers.find(l => l.type === 'symbol') || {}).id;
+    map.addSource('sat', { type: 'raster', tileSize: 256, maxzoom: 19, attribution: 'Esri, Maxar, Earthstar Geographics',
+      tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'] });
+    map.addLayer({ id: 'sat', type: 'raster', source: 'sat', layout: { visibility: 'none' }, paint: { 'raster-fade-duration': 150 } }, firstSym);
+    if (Q.has('sat')) setSatellite(true);
+  } catch (e) { console.warn('تعذّر تفعيل القمر الصناعي', e); }
+}
+function setSatellite(on) {
+  satOn = !!on;
+  if (!map.getLayer('sat')) return;
+  map.setLayoutProperty('sat', 'visibility', satOn ? 'visible' : 'none');
+  if (map.getLayer('b3d')) map.setLayoutProperty('b3d', 'visibility', satOn ? 'none' : 'visible');   // مباني 3D الملونة بتغطي الصورة
+  const sb = $('#sat'); if (sb) sb.setAttribute('aria-pressed', satOn);
+  const at = $('#attr'); if (at) at.innerHTML = satOn ? SAT_ATTR + ' · ' + MAP_ATTR : MAP_ATTR;
+}
+
 /* طبقات المسار (بتكبر مع الزوم) */
 function setupRouteLayers() {
   const w = ['interpolate', ['linear'], ['zoom'], 10, 3, 15, 6, 18, 10, 21, 16];
@@ -69,7 +91,7 @@ function setupRouteLayers() {
 }
 
 const ready = new Promise((res, rej) => {
-  map.once('load', () => { setup3D(); setupRouteLayers(); res(); });
+  map.once('load', () => { setup3D(); setupSatellite(); setupRouteLayers(); res(); });
   setTimeout(() => rej(new Error('الخريطة اتأخرت في التحميل')), 20000);
 });
 map.on('error', e => console.warn('map:', e && e.error));
@@ -81,6 +103,8 @@ const tilted = () => map.getPitch() > 5;
 function setTilt(on) { map.easeTo({ pitch: on ? PITCH3D : 0, bearing: on ? map.getBearing() : 0, duration: STATIC ? 0 : 700 }); }
 function syncZoom() { zin.disabled = map.getZoom() >= map.getMaxZoom() - 0.01; zout.disabled = map.getZoom() <= map.getMinZoom() + 0.01; }
 function syncTilt() { d3.setAttribute('aria-pressed', tilted()); }
+const satBtn = $('#sat');
+if (satBtn) satBtn.onclick = () => setSatellite(!satOn);
 zin.onclick = () => map.zoomIn();
 zout.onclick = () => map.zoomOut();
 $('#home').onclick = () => overview();
