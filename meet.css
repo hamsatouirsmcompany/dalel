@@ -14,3 +14,15 @@
 .ctl button[aria-pressed="true"]{background:#0f5a43;color:#fff}
 .maplibregl-canvas{outline:none}
 .maplibregl-marker{will-change:transform}
+
+/* قائمة نوع الخريطة */
+#basemenu{position:fixed;z-index:3000;width:230px;padding:12px;background:#fff;color:#222;border-radius:14px;box-shadow:0 4px 18px rgba(0,0,0,.3);font:inherit}
+#basemenu .bm-title{display:block;margin-bottom:10px;font-size:15px}
+#basemenu .bm-opts{display:flex;gap:10px;justify-content:space-between}
+#basemenu .bm-opt{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;padding:0;border:0;background:transparent;color:inherit;font:600 13px/1.2 inherit;cursor:pointer}
+#basemenu .bm-opt img{display:block;width:64px;height:64px;border-radius:10px;border:3px solid transparent;box-sizing:border-box;background:#ddd}
+#basemenu .bm-opt[aria-checked="true"] img{border-color:#0f5a43}
+#basemenu .bm-opt[aria-checked="true"] span{color:#0f5a43}
+#basemenu .bm-opt:focus-visible{outline:2px solid #0f5a43;outline-offset:3px;border-radius:10px}
+#basemenu .bm-lbl{display:flex;align-items:center;gap:8px;min-height:44px;margin-top:8px;padding-top:6px;border-top:1px solid #e3e3e3;font:600 14px/1.2 inherit;cursor:pointer}
+#basemenu .bm-lbl input{width:20px;height:20px;accent-color:#0f5a43}

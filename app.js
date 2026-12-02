@@ -58,27 +58,54 @@ function setup3D() {
   } catch (e) { console.warn('تعذّر تفعيل المباني 3D', e); }
 }
 
-/* قمر صناعي (Esri World Imagery): طبقة صور بتتحط تحت الأسماء وفوق الخريطة العادية */
+/* نوع الخريطة (زي خرائط جوجل): عادي / قمر صناعي (Esri World Imagery) + خانة الأسماء */
 const SAT_ATTR = '<a href="https://www.esri.com" target="_blank" rel="noopener">Esri, Maxar, Earthstar Geographics</a>';
 const MAP_ATTR = $('#attr') ? $('#attr').innerHTML : '';
-let satOn = false;
+const svgUri = x => 'data:image/svg+xml,' + encodeURIComponent(x);
+const THUMBS = {
+  map: svgUri('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#e9eef0"/><path d="M0 40C14 34 22 44 34 38S52 30 64 36V64H0z" fill="#bfe3f2"/><rect x="38" y="4" width="22" height="20" rx="4" fill="#9ad6ae"/><path d="M-4 20L68 8" stroke="#fff" stroke-width="7"/><path d="M-4 20L68 8" stroke="#f6c85f" stroke-width="3"/><path d="M26-4L38 68" stroke="#fff" stroke-width="5"/><path d="M0 52L64 58" stroke="#fff" stroke-width="4"/></svg>'),
+  sat: svgUri('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#6b6556"/><rect x="2" y="4" width="20" height="16" fill="#8a8272"/><rect x="42" y="2" width="20" height="22" fill="#4f4a3e"/><rect x="4" y="44" width="24" height="18" fill="#4b5240"/><rect x="44" y="46" width="18" height="16" fill="#9a917e"/><path d="M-4 34C16 28 36 40 68 28" stroke="#3d3d3d" stroke-width="12" fill="none"/><path d="M-4 34C16 28 36 40 68 28" stroke="#cfcfcf" stroke-width="1.5" stroke-dasharray="5 4" fill="none"/></svg>')
+};
+let base = 'map', showLabels = true;
+const symVis = {};   // الظهور الأصلي لطبقات الأسماء
 function setupSatellite() {
   try {
     const layers = map.getStyle().layers || [], firstSym = (layers.find(l => l.type === 'symbol') || {}).id;
+    layers.filter(l => l.type === 'symbol').forEach(l => { symVis[l.id] = (l.layout && l.layout.visibility) || 'visible'; });
     map.addSource('sat', { type: 'raster', tileSize: 256, maxzoom: 19, attribution: 'Esri, Maxar, Earthstar Geographics',
       tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'] });
     map.addLayer({ id: 'sat', type: 'raster', source: 'sat', layout: { visibility: 'none' }, paint: { 'raster-fade-duration': 150 } }, firstSym);
-    if (Q.has('sat')) setSatellite(true);
+    if (Q.has('sat')) { const q = Q.get('sat'); applyMap('sat', !(q === 'pure' || q === 'photo')); }
   } catch (e) { console.warn('تعذّر تفعيل القمر الصناعي', e); }
 }
-function setSatellite(on) {
-  satOn = !!on;
+function applyMap(b, labels) {
   if (!map.getLayer('sat')) return;
-  map.setLayoutProperty('sat', 'visibility', satOn ? 'visible' : 'none');
-  if (map.getLayer('b3d')) map.setLayoutProperty('b3d', 'visibility', satOn ? 'none' : 'visible');   // مباني 3D الملونة بتغطي الصورة
-  const sb = $('#sat'); if (sb) sb.setAttribute('aria-pressed', satOn);
-  const at = $('#attr'); if (at) at.innerHTML = satOn ? SAT_ATTR + ' · ' + MAP_ATTR : MAP_ATTR;
+  base = b === 'sat' ? 'sat' : 'map'; showLabels = !!labels;
+  const isSat = base === 'sat';
+  map.setLayoutProperty('sat', 'visibility', isSat ? 'visible' : 'none');
+  if (map.getLayer('b3d')) map.setLayoutProperty('b3d', 'visibility', isSat ? 'none' : 'visible');   // مباني 3D الملونة بتغطي الصورة
+  for (const id in symVis) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', showLabels ? symVis[id] : 'none');
+  const sb = $('#sat'); if (sb) sb.setAttribute('aria-pressed', isSat);
+  const at = $('#attr'); if (at) at.innerHTML = isSat ? SAT_ATTR + ' · ' + MAP_ATTR : MAP_ATTR;
+  const m = $('#basemenu');
+  if (m) { m.querySelectorAll('[data-base]').forEach(x => x.setAttribute('aria-checked', x.dataset.base === base)); const c = m.querySelector('input'); if (c) c.checked = showLabels; }
 }
+function closeModeMenu() { const m = $('#basemenu'); if (m) m.remove(); const b = $('#sat'); if (b) b.setAttribute('aria-expanded', 'false'); }
+function openModeMenu() {
+  if ($('#basemenu')) { closeModeMenu(); return; }
+  const btn = $('#sat'), r = btn.getBoundingClientRect(), m = document.createElement('div');
+  m.id = 'basemenu'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-label', 'نوع الخريطة');
+  const opt = (id, label) => `<button type="button" class="bm-opt" role="radio" data-base="${id}" aria-checked="${id === base}"><img src="${THUMBS[id]}" alt="" width="64" height="64"><span>${label}</span></button>`;
+  m.innerHTML = `<b class="bm-title">نوع الخريطة</b><div class="bm-opts" role="radiogroup" aria-label="نوع الخريطة">${opt('map', 'عادي')}${opt('sat', 'قمر صناعي')}</div><label class="bm-lbl"><input type="checkbox"${showLabels ? ' checked' : ''}> الأسماء</label>`;
+  m.style.top = Math.max(8, r.top) + 'px';
+  if (r.left > innerWidth / 2) m.style.right = (innerWidth - r.left + 8) + 'px'; else m.style.left = (r.right + 8) + 'px';
+  document.body.appendChild(m); btn.setAttribute('aria-expanded', 'true');
+  m.onclick = e => { const b = e.target.closest('[data-base]'); if (b) applyMap(b.dataset.base, showLabels); };
+  m.querySelector('input').onchange = e => applyMap(base, e.target.checked);
+  const first = m.querySelector('[aria-checked="true"]'); if (first) first.focus();
+}
+document.addEventListener('pointerdown', e => { if ($('#basemenu') && !e.target.closest('#basemenu, #sat')) closeModeMenu(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#basemenu')) { closeModeMenu(); const b = $('#sat'); if (b) b.focus(); } });
 
 /* طبقات المسار (بتكبر مع الزوم) */
 function setupRouteLayers() {
@@ -104,7 +131,7 @@ function setTilt(on) { map.easeTo({ pitch: on ? PITCH3D : 0, bearing: on ? map.g
 function syncZoom() { zin.disabled = map.getZoom() >= map.getMaxZoom() - 0.01; zout.disabled = map.getZoom() <= map.getMinZoom() + 0.01; }
 function syncTilt() { d3.setAttribute('aria-pressed', tilted()); }
 const satBtn = $('#sat');
-if (satBtn) satBtn.onclick = () => setSatellite(!satOn);
+if (satBtn) satBtn.onclick = openModeMenu;
 zin.onclick = () => map.zoomIn();
 zout.onclick = () => map.zoomOut();
 $('#home').onclick = () => overview();
