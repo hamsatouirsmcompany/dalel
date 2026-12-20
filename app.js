@@ -1,3 +1,4 @@
+console.info('همسة: نسخة app.js v2 (مباني 3D فوق القمر الصناعي)');
 (function () {
 'use strict';
 
