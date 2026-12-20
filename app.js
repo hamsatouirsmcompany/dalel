@@ -74,7 +74,7 @@ function setupSatellite() {
     layers.filter(l => l.type === 'symbol').forEach(l => { symVis[l.id] = (l.layout && l.layout.visibility) || 'visible'; });
     map.addSource('sat', { type: 'raster', tileSize: 256, maxzoom: 19, attribution: 'Esri, Maxar, Earthstar Geographics',
       tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'] });
-    map.addLayer({ id: 'sat', type: 'raster', source: 'sat', layout: { visibility: 'none' }, paint: { 'raster-fade-duration': 150 } }, firstSym);
+    map.addLayer({ id: 'sat', type: 'raster', source: 'sat', layout: { visibility: 'none' }, paint: { 'raster-fade-duration': 150 } }, map.getLayer('b3d') ? 'b3d' : firstSym);   // الصورة تحت المباني عشان المجسم يبان فوقها
     if (Q.has('sat')) { const q = Q.get('sat'); applyMap('sat', !(q === 'pure' || q === 'photo')); }
   } catch (e) { console.warn('تعذّر تفعيل القمر الصناعي', e); }
 }
@@ -83,7 +83,11 @@ function applyMap(b, labels) {
   base = b === 'sat' ? 'sat' : 'map'; showLabels = !!labels;
   const isSat = base === 'sat';
   map.setLayoutProperty('sat', 'visibility', isSat ? 'visible' : 'none');
-  if (map.getLayer('b3d')) map.setLayoutProperty('b3d', 'visibility', isSat ? 'none' : 'visible');   // مباني 3D الملونة بتغطي الصورة
+  if (map.getLayer('b3d')) {   // في القمر الصناعي المباني بتفضل مجسمة بس شبه شفافة عشان الصورة تفضل باينة تحتها
+    map.setLayoutProperty('b3d', 'visibility', 'visible');
+    map.setPaintProperty('b3d', 'fill-extrusion-opacity', isSat ? 0.5 : 0.93);
+    map.setPaintProperty('b3d', 'fill-extrusion-color', isSat ? ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 10], 0, '#ffffff', 60, '#e9e6df', 200, '#cfc9bb'] : ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 10], 0, '#efe8da', 40, '#e4d9c3', 120, '#d3c2a0', 300, '#b89f72']);
+  }
   for (const id in symVis) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', showLabels ? symVis[id] : 'none');
   const sb = $('#sat'); if (sb) sb.setAttribute('aria-pressed', isSat);
   const at = $('#attr'); if (at) at.innerHTML = isSat ? SAT_ATTR + ' · ' + MAP_ATTR : MAP_ATTR;
