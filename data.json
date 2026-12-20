@@ -1422,7 +1422,7 @@
    "stars": 5,
    "lat": 21.42076,
    "lng": 39.82231,
-   "verified": 0,
+   "verified": 1,
    "area": "إبراهيم الخليل",
    "hamsa_dist": "",
    "hamsa_walk": "",
@@ -1442,8 +1442,7 @@
    "dist_m": 339,
    "walk_min": 5,
    "route_mode": "direction",
-   "photo": "photos/tawhid.jpg",
-   "note": "الموقع تقريبي من مصدر خارجي، ابعت لينك خرائط جوجل لتأكيده"
+   "photo": "photos/tawhid.jpg"
   },
   {
    "id": "mahbas",
