@@ -1,4 +1,4 @@
-console.info('همسة: نسخة app.js v2 (مباني 3D فوق القمر الصناعي)');
+console.info('همسة: نسخة app.js v3 (مباني 3D فوق القمر الصناعي)');
 (function () {
 'use strict';
 
@@ -21,6 +21,7 @@ if (!window.maplibregl) { fail('مكتبة الخريطة ما اتحملتش. �
 
 /* ================= الخريطة (فكتور + مباني 3D) ================= */
 const STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';   // مجاني من غير مفتاح، وفيه مباني بارتفاعاتها
+const SAT3D_OPACITY = 0.3, SAT3D_MIN_H = 40;   // مجسم القمر الصناعي: الشفافية وأقل ارتفاع (متر) يظهر له مجسم
 const PITCH3D = 62, TILT_ON = 17.5, TILT_OFF = 16.5;                  // من زوم 17.5 الخريطة بتميل وتبان المباني 3D
 let map;
 try {
@@ -86,8 +87,9 @@ function applyMap(b, labels) {
   map.setLayoutProperty('sat', 'visibility', isSat ? 'visible' : 'none');
   if (map.getLayer('b3d')) {   // في القمر الصناعي المباني بتفضل مجسمة بس شبه شفافة عشان الصورة تفضل باينة تحتها
     map.setLayoutProperty('b3d', 'visibility', 'visible');
-    map.setPaintProperty('b3d', 'fill-extrusion-opacity', isSat ? 0.5 : 0.93);
-    map.setPaintProperty('b3d', 'fill-extrusion-color', isSat ? ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 10], 0, '#ffffff', 60, '#e9e6df', 200, '#cfc9bb'] : ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 10], 0, '#efe8da', 40, '#e4d9c3', 120, '#d3c2a0', 300, '#b89f72']);
+    map.setFilter('b3d', isSat ? ['all', ['!=', ['get', 'hide_3d'], true], ['>=', ['coalesce', ['get', 'render_height'], 10], SAT3D_MIN_H]] : ['!=', ['get', 'hide_3d'], true]);   // في القمر الصناعي: الأبراج العالية بس
+    map.setPaintProperty('b3d', 'fill-extrusion-opacity', isSat ? SAT3D_OPACITY : 0.93);
+    map.setPaintProperty('b3d', 'fill-extrusion-color', isSat ? ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 10], 0, '#8d949b', 100, '#6f767d', 250, '#4f565c'] : ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 10], 0, '#efe8da', 40, '#e4d9c3', 120, '#d3c2a0', 300, '#b89f72']);
   }
   for (const id in symVis) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', showLabels ? symVis[id] : 'none');
   const sb = $('#sat'); if (sb) sb.setAttribute('aria-pressed', isSat);
