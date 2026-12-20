@@ -512,9 +512,9 @@
    "id": "qasr",
    "name": "قصر العليان",
    "stars": 3,
-   "lat": 21.4170892,
-   "lng": 39.8226681,
-   "verified": 0,
+   "lat": 21.4063424,
+   "lng": 39.8300954,
+   "verified": 1,
    "area": "شارع أجياد",
    "hamsa_dist": "حوالي 1 كم",
    "hamsa_walk": "من 12 لـ 15 دقيقة",
@@ -523,16 +523,16 @@
    "gate_lng": 39.8258406,
    "route": [
     [
-     21.4170892,
-     39.8226681
+     21.4063424,
+     39.8300954
     ],
     [
      21.4210447,
      39.8258406
     ]
    ],
-   "dist_m": 859,
-   "walk_min": 17,
+   "dist_m": 1744,
+   "walk_min": 27,
    "route_mode": "direction",
    "photo": "photos/qasr.jpg"
   },
@@ -542,7 +542,7 @@
    "stars": 3,
    "lat": 21.4291537,
    "lng": 39.8133742,
-   "verified": 0,
+   "verified": 1,
    "area": "شارع أجياد",
    "hamsa_dist": "حوالي 1 كم",
    "hamsa_walk": "من 12 لـ 15 دقيقة",
@@ -882,7 +882,7 @@
    "stars": 3,
    "lat": 21.4068601,
    "lng": 39.8299294,
-   "verified": 0,
+   "verified": 1,
    "area": "شارع أجياد",
    "hamsa_dist": "حوالي 1 كم",
    "hamsa_walk": "من 12 لـ 15 دقيقة",
@@ -899,8 +899,8 @@
      39.8258406
     ]
    ],
-   "dist_m": 1672,
-   "walk_min": 25,
+   "dist_m": 1682,
+   "walk_min": 26,
    "route_mode": "direction",
    "photo": "photos/qaswaa.jpg"
   },
@@ -1415,6 +1415,63 @@
    "walk_min": 140,
    "route_mode": "path",
    "photo": "photos/saraya.jpg"
+  },
+  {
+   "id": "tawhid",
+   "name": "دار التوحيد إنتركونتيننتال",
+   "stars": 5,
+   "lat": 21.42076,
+   "lng": 39.82231,
+   "verified": 0,
+   "area": "إبراهيم الخليل",
+   "hamsa_dist": "",
+   "hamsa_walk": "",
+   "gate": "باب العمرة",
+   "gate_lat": 21.4228378,
+   "gate_lng": 39.8245696,
+   "route": [
+    [
+     21.42076,
+     39.82231
+    ],
+    [
+     21.4228378,
+     39.8245696
+    ]
+   ],
+   "dist_m": 339,
+   "walk_min": 5,
+   "route_mode": "direction",
+   "photo": "photos/tawhid.jpg",
+   "note": "الموقع تقريبي من مصدر خارجي، ابعت لينك خرائط جوجل لتأكيده"
+  },
+  {
+   "id": "mahbas",
+   "name": "ميسان المحبس",
+   "stars": 3,
+   "lat": 21.4228843,
+   "lng": 39.8485675,
+   "verified": 1,
+   "area": "محبس الجن",
+   "hamsa_dist": "",
+   "hamsa_walk": "",
+   "gate": "باب الفتح",
+   "gate_lat": 21.4240151,
+   "gate_lng": 39.8265147,
+   "route": [
+    [
+     21.4228843,
+     39.8485675
+    ],
+    [
+     21.4240151,
+     39.8265147
+    ]
+   ],
+   "dist_m": 2355,
+   "walk_min": 36,
+   "route_mode": "direction",
+   "photo": "photos/mahbas.jpg"
   }
  ]
 }
